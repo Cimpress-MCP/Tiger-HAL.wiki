@@ -1,6 +1,53 @@
-### Link
-
 The most important and most basic operation is `Link`. This operation creates a "link relation" between the current resource and another resource. The relation is defined by its key, and the ID of the other resource is represented by the value of the `href` key. This functions essentially identically to the HTML 5 elements `<a rel="" href="">` and `<link rel="" href="">`, as well as a lot of other web linked data formats.
+
+Please refer to this sample document for examples for the remainder of the documentation:
+
+```csharp
+/// <summary>Defines HAL+JSON transformations for the application.</summary>
+sealed class HalProfile
+    : IHalProfile
+{
+    static readonly Uri _pool = new Uri("https://relations.fen.cimpress.io/pool", Absolute);
+    static readonly Uri _events = new Uri("https://relations.fen.cimpress.io/events", Absolute);
+    static readonly Uri _items = new Uri("https://relations.fen.cimpress.io/items", Absolute);
+    static readonly Uri _assets = new Uri("https://relations.fen.cimpress.io/assets", Absolute);
+
+    /// <inheritdoc/>
+    void IHalProfile.OnTransformationMapCreating(ITransformationMap transformationMap)
+    {
+        transformationMap
+            .Self<PrintJob>(pj => Route("GetByPrintJobId", new { pj.Id }))
+            .Link(_pool, pj => Const(pj.Pool))
+            .Link(_events, pj => Route("GetEventsForPrintJob", new { pj.Id }))
+            .Embed(_items, pj => pj.Items, pj => Route("GetItemsForPrintJob", new { pj.Id }))
+            .Link(_assets, pj => pj.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Ignore(pj => pj.Id, pj => pj.Pool, pj => pj.Watchers, pj => pj.Events, pj => pj.Assets);
+
+        transformationMap
+            .Self<PrintJobEventCollection>(pjec => Route("GetEventsForPrintJob", new { id = pjec.PrintJobId }))
+            .Link("up", pjec => Route("GetByPrintJobId", new { id = pjec.PrintJobId }))
+            .Hoist(pjec => pjec.Count);
+
+        transformationMap
+            .Self<PrintJobEvent>(e => Route("GetEvent", new { e.Id, e.PrintJobId }))
+            .Link("index", e => Route("GetEventsForPrintJob", new { id = e.PrintJobId }))
+            .Link("up", e => Route("GetByPrintJobId", new { id = e.PrintJobId }))
+            .Ignore(pj => pj.Id, pj => pj.PrintJobId);
+
+        transformationMap
+            .Self<ItemCollection>(ic => Route("GetItemsForPrintJob", new { id = ic.PrintJobId }))
+            .Link("up", ic => Route("GetByPrintJobId", new { id = ic.PrintJobId }))
+            .Hoist(ic => ic.Count);
+
+        transformationMap
+            .Self<Item>(i => Const(i.ItemUri))
+            .Link(_assets, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Link("index", i => Route("GetItemsForPrintJob", new { id = i.PrintJobId }))
+            .Link("up", i => Route("GetByPrintJobId", new { id = i.PrintJobId }))
+            .Ignore(pj => pj.ItemUri, pj => pj.PrintJobId, pj => pj.Assets);
+    }
+}
+```
 
 There are three ways to instruct this library on how to generate a link from a value, and each way has a simple method and a complex method.
 
@@ -31,7 +78,7 @@ Third is the method `Template` and the type `Templated`. This will create a temp
 
 As before, if other link properties are required, fall back to calling the constructor for `Templated` and set the desired properties directly. Keep in mind, though, that the value for the key `templated` is automatically set to `true` by selecting `Template` or `Templated`.
 
-#### Self
+## Self
 
 A special kind of link operation is the creation of a value's `self` link. No other configuration of transformation can be done until a type's `self` link generation is created. The link relation `self` is thus always present and always a singular value.
 
@@ -43,7 +90,7 @@ void IHalProfile.OnTransformationMapCreating(ITransformationMap transformationMa
 
 There are no methods on the type `ITransformationMap` other than `Self`. All further transformations are available on the type that `Self` returns. In this library, a `self` link is non-optional.
 
-#### Linking Collections
+## Linking Collections
 
 `Link` has overloads with special handling for types implementing `IEnumerable<T>` or `IDictionary<TKey, TValue>`. Line 39 of the example shows this in use.
 
