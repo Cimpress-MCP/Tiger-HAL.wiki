@@ -129,8 +129,3 @@ In short, one way creates a link to a collection:
   }
 }
 ```
-## Auto-Ignore Links
-
-If the selector in a call to `Link` is a simple property selector, and that selector selects a value of type `Uri`, the property will automatically be added to the `Ignore` list. If this is not desirable behavior, it may be opted our of by adding a parameter `ignore` to the call, with a value of `false`.
-
-For any other kind of selector, `ignore` has no effect.
