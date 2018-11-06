@@ -9,40 +9,42 @@ sealed class HalProfile
 {
     static readonly Uri _pool = new Uri("https://relations.fen.cimpress.io/pool", Absolute);
     static readonly Uri _events = new Uri("https://relations.fen.cimpress.io/events", Absolute);
-    static readonly Uri _items = new Uri("https://relations.fen.cimpress.io/items", Absolute);
-    static readonly Uri _assets = new Uri("https://relations.fen.cimpress.io/assets", Absolute);
+    static readonly Uri _orderedItem = new Uri("https://relations.fen.cimpress.io/ordered-item", Absolute);
+    static readonly Uri _asset = new Uri("https://relations.fen.cimpress.io/asset", Absolute);
 
     /// <inheritdoc/>
     void IHalProfile.OnTransformationMapCreating(ITransformationMap transformationMap)
     {
         transformationMap
             .Self<PrintJob>(pj => Route("GetByPrintJobId", new { pj.Id }))
-            .Link(_pool, pj => Const(pj.Pool))
+            .LinkAndIgnore(_pool, pj => pj.Pool)
             .Link(_events, pj => Route("GetEventsForPrintJob", new { pj.Id }))
-            .Embed(_items, pj => pj.Items, pj => Route("GetItemsForPrintJob", new { pj.Id }))
-            .Link(_assets, pj => pj.Assets, a => new Constant(a.Uri) { Title = a.Role })
-            .Ignore(pj => pj.Id, pj => pj.Pool, pj => pj.Watchers, pj => pj.Events, pj => pj.Assets);
+            .Embed(_orderedItem, pj => pj.Items, pj => Route("GetPrintJobItem", new { pj.Id }))
+            .Link(_asset, pj => pj.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Ignore(pj => pj.Id, pj => pj.Watchers, pj => pj.Events, pj => pj.Assets);
 
         transformationMap
-            .Self<PrintJobEventCollection>(pjec => Route("GetEventsForPrintJob", new { id = pjec.PrintJobId }))
+            .Self<PrintJobEventCollection, PrintJobEvent>(pjec => Route("GetEventsForPrintJob", new { id = pjec.PrintJobId }))
+            .LinkElements("item", pje => Route("GetEvent", new { e.Id, e.PrintJobId }))
             .Link("up", pjec => Route("GetByPrintJobId", new { id = pjec.PrintJobId }))
             .Hoist(pjec => pjec.Count);
 
         transformationMap
-            .Self<PrintJobEvent>(e => Route("GetEvent", new { e.Id, e.PrintJobId }))
-            .Link("index", e => Route("GetEventsForPrintJob", new { id = e.PrintJobId }))
+            .Self<PrintJobEvent>(pje => Route("GetEvent", new { pje.Id, pje.PrintJobId }))
+            .Link("collection", pje => Route("GetEventsForPrintJob", new { id = pje.PrintJobId }))
             .Link("up", e => Route("GetByPrintJobId", new { id = e.PrintJobId }))
             .Ignore(pj => pj.Id, pj => pj.PrintJobId);
 
         transformationMap
-            .Self<ItemCollection>(ic => Route("GetItemsForPrintJob", new { id = ic.PrintJobId }))
+            .Self<ItemCollection, Item>(ic => Route("GetItemsForPrintJob", new { id = ic.PrintJobId }))
+            .LinkElements("item", i => Const(i.ItemUri))
             .Link("up", ic => Route("GetByPrintJobId", new { id = ic.PrintJobId }))
             .Hoist(ic => ic.Count);
 
         transformationMap
-            .Self<Item>(i => Const(i.ItemUri))
-            .Link(_assets, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
-            .Link("index", i => Route("GetItemsForPrintJob", new { id = i.PrintJobId }))
+            .Self<Item>(i => i.ItemUri)
+            .Link(_asset, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Link("collection", i => Route("GetItemsForPrintJob", new { id = i.PrintJobId }))
             .Link("up", i => Route("GetByPrintJobId", new { id = i.PrintJobId }))
             .Ignore(pj => pj.ItemUri, pj => pj.PrintJobId, pj => pj.Assets);
     }
@@ -82,7 +84,7 @@ We can see that retrieving the book resource (presumably with the title <cite>Th
 This use can be seen on line 17 of the example.
 
 ```csharp
-.Embed(_items, pj => pj.Items, pj => Route("GetItemsForPrintJob", new { pj.Id }))
+.Embed(_orderedItem, pj => pj.Items, pj => Route("GetPrintJobItem", new { pj.Id }))
 ```
 
 Embedding should be used judiciously, as one advantage of using linked data is that response bodies can become significantly smaller once all pertinent data are linked. If every individually addressable sub-value on a value is moved to being embedded, the response body will become even larger, due to the overhead of links and recursive embeds.
