@@ -103,7 +103,7 @@ For developers unfamiliar with the HAL+JSON specification, its handling of array
     "find": { "href": "https://examples.invalid/orders{/id}", "templated": true }
   },
   "_embedded": {
-    "self": [
+    "item": [
       {
         "_links": {
           "self": { "href": "https://examples.invalid/orders/123" },
@@ -126,9 +126,10 @@ For developers unfamiliar with the HAL+JSON specification, its handling of array
       }
     ]
   },
+  "count": 2,
   "currentlyProcessing": 14,
   "shippedToday": 20
 }
 ```
 
-Because a HAL+JSON response hangs on the keys "\_links" and "\_embedded", the top-level value cannot be an array. <small>(Where would the keys and values go?)</small> For that reason, arrays are considered to be embedding themselves. In this library, this embedding is handled automatically, and arrays are always embedded under the "self" link relation.
+Because a HAL+JSON response hangs on the keys "\_links" and "\_embedded", the top-level value cannot be an array. <small>(Where would the keys and values go?)</small> For that reason, arrays are considered to be embedding themselves. In this library, this embedding is handled unconditionally.
