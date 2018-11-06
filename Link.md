@@ -9,40 +9,42 @@ sealed class HalProfile
 {
     static readonly Uri _pool = new Uri("https://relations.fen.cimpress.io/pool", Absolute);
     static readonly Uri _events = new Uri("https://relations.fen.cimpress.io/events", Absolute);
-    static readonly Uri _items = new Uri("https://relations.fen.cimpress.io/items", Absolute);
-    static readonly Uri _assets = new Uri("https://relations.fen.cimpress.io/assets", Absolute);
+    static readonly Uri _orderedItem = new Uri("https://relations.fen.cimpress.io/ordered-item", Absolute);
+    static readonly Uri _asset = new Uri("https://relations.fen.cimpress.io/asset", Absolute);
 
     /// <inheritdoc/>
     void IHalProfile.OnTransformationMapCreating(ITransformationMap transformationMap)
     {
         transformationMap
             .Self<PrintJob>(pj => Route("GetByPrintJobId", new { pj.Id }))
-            .Link(_pool, pj => Const(pj.Pool))
+            .LinkAndIgnore(_pool, pj => pj.Pool)
             .Link(_events, pj => Route("GetEventsForPrintJob", new { pj.Id }))
-            .Embed(_items, pj => pj.Items, pj => Route("GetItemsForPrintJob", new { pj.Id }))
-            .Link(_assets, pj => pj.Assets, a => new Constant(a.Uri) { Title = a.Role })
-            .Ignore(pj => pj.Id, pj => pj.Pool, pj => pj.Watchers, pj => pj.Events, pj => pj.Assets);
+            .Embed(_orderedItem, pj => pj.Items, pj => Route("GetPrintJobItem", new { pj.Id }))
+            .Link(_asset, pj => pj.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Ignore(pj => pj.Id, pj => pj.Watchers, pj => pj.Events, pj => pj.Assets);
 
         transformationMap
-            .Self<PrintJobEventCollection>(pjec => Route("GetEventsForPrintJob", new { id = pjec.PrintJobId }))
+            .Self<PrintJobEventCollection, PrintJobEvent>(pjec => Route("GetEventsForPrintJob", new { id = pjec.PrintJobId }))
+            .LinkElements("item", pje => Route("GetEvent", new { e.Id, e.PrintJobId }))
             .Link("up", pjec => Route("GetByPrintJobId", new { id = pjec.PrintJobId }))
             .Hoist(pjec => pjec.Count);
 
         transformationMap
-            .Self<PrintJobEvent>(e => Route("GetEvent", new { e.Id, e.PrintJobId }))
-            .Link("index", e => Route("GetEventsForPrintJob", new { id = e.PrintJobId }))
+            .Self<PrintJobEvent>(pje => Route("GetEvent", new { pje.Id, pje.PrintJobId }))
+            .Link("collection", pje => Route("GetEventsForPrintJob", new { id = pje.PrintJobId }))
             .Link("up", e => Route("GetByPrintJobId", new { id = e.PrintJobId }))
             .Ignore(pj => pj.Id, pj => pj.PrintJobId);
 
         transformationMap
-            .Self<ItemCollection>(ic => Route("GetItemsForPrintJob", new { id = ic.PrintJobId }))
+            .Self<ItemCollection, Item>(ic => Route("GetItemsForPrintJob", new { id = ic.PrintJobId }))
+            .LinkElements("item", i => Const(i.ItemUri))
             .Link("up", ic => Route("GetByPrintJobId", new { id = ic.PrintJobId }))
             .Hoist(ic => ic.Count);
 
         transformationMap
-            .Self<Item>(i => Const(i.ItemUri))
-            .Link(_assets, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
-            .Link("index", i => Route("GetItemsForPrintJob", new { id = i.PrintJobId }))
+            .Self<Item>(i => i.ItemUri)
+            .Link(_asset, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
+            .Link("collection", i => Route("GetItemsForPrintJob", new { id = i.PrintJobId }))
             .Link("up", i => Route("GetByPrintJobId", new { id = i.PrintJobId }))
             .Ignore(pj => pj.ItemUri, pj => pj.PrintJobId, pj => pj.Assets);
     }
@@ -51,16 +53,16 @@ sealed class HalProfile
 
 There are three ways to instruct this library on how to generate a link from a value, and each way has a simple method and a complex method.
 
-The first is the method `Const` and the type `Constant`. If a property on the value to be transformed is a URI or represents a URI, it can be passed directly to the method `Const`. This will directly produce a link relation with the specified relation and with `href` set to the specified value. This can be seen on line 15 of the example.
+The first is the method `Const` and the type `Constant`. If a property on the value to be transformed is a URI or represents a URI, it can be passed directly to the method `Const`. This will directly produce a link relation with the specified relation and with `href` set to the specified value. (In fact, for properties typed as `Uri`, `Const` is implicit! This can be seen on line 15 of the example.)
 
 ```csharp
-.Link(_pool, pj => Const(pj.Pool))
+.LinkAndIgnore(_pool, pj => pj.Pool)
 ```
 
-If other link properties are required, fall back to calling the constructor for `Constant` and set the desired properties directly, as seen on line 39 of the example.
+If other link properties are required, fall back to calling the constructor for `Constant` and set the desired properties directly, as seen on line 41 of the example.
 
 ```csharp
-.Link(_assets, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
+.Link(_asset, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
 ```
 
 Second is the method `Route` and the type `Routed`. This will cause the link to a resource to be generated by ASP.NET Core. The arguments to the `Route` method are identical to those of the method `IUrlHelper.Link(string, object)`. <small>(Which is usually available on the property `Url` in controller classes.)</small>
@@ -92,13 +94,13 @@ There are no methods on the type `ITransformationMap` other than `Self`. All fur
 
 ## Linking Collections
 
-`Link` has overloads with special handling for types implementing `IEnumerable<T>` or `IDictionary<TKey, TValue>`. Line 39 of the example shows this in use.
+`Link` has overloads with special handling for types implementing `IEnumerable<T>` or `IDictionary<TKey, TValue>`. Line 41 of the example shows this in use.
 
 ```csharp
-.Link(_assets, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
+.Link(_asset, i => i.Assets, a => new Constant(a.Uri) { Title = a.Role })
 ```
 
-For this API, the value associated with the link relation `https://relations.fen.cimpress.io/watchers` should be a collection of links. This is different from line 16, which creates only one link.
+For this API, the value associated with the link relation `https://relations.fen.cimpress.io/asset` should be a collection of links. This is different from line 16, which creates only one link.
 
 ```csharp
 .Link(_events, pj => Route("GetEventsForPrintJob", new { pj.Id }))
